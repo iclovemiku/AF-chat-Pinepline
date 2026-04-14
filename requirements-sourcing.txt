@@ -1,0 +1,5 @@
+# Multiscene / HF empathetic sourcing (datasets 4.x + Nexdata Audio 列)
+datasets>=2.14.0
+torch
+torchcodec
+soundfile

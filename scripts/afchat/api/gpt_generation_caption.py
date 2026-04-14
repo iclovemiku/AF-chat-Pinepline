@@ -1,65 +1,43 @@
-import json
+import argparse
 import base64
+import json
 import os
-import time
-import threading
 import re
-from pathlib import Path
+import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import urllib3
+from pathlib import Path
+
 import requests
+import urllib3
 
 
-# ================= 配置区域 =================
+AFCHAT_ROOT = Path(__file__).resolve().parents[1]
+if str(AFCHAT_ROOT) not in sys.path:
+    sys.path.insert(0, str(AFCHAT_ROOT))
+
+from metadata_contract import normalize_meta_data, safe_string  # noqa: E402
+
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 
-INPUT_FOLDER = "/mnt/data1/xyj/dirization/聚类数据/audio_16k_mono"
-OUTPUT_FILE = str(REPO_ROOT / "data" / "afchat" / "metadata" / "sis_caps_gemini_pure.jsonl")# ================= 配置区域 =================
+DEFAULT_INPUT_FOLDER = "/mnt/data1/xyj/dirization/audiocaption/audiocaps_test"
+DEFAULT_OUTPUT_FILE = str(REPO_ROOT / "data" / "afchat" / "metadata" / "sis_caps_gemini_pure_3.jsonl")
+DEFAULT_API_URL = "https://az.gptplus5.com/v1/chat/completions"
+DEFAULT_API_KEY = "sk-12xfP2hJSqWQgA8JkxHTFT8VwqAWtCYKjsfAdpkEKepfEZHP"
+DEFAULT_MODEL_NAME = "gemini-3-pro-preview"
+DEFAULT_PROXY = "http://x00957272:%40Xh200225@proxyau.huawei.com:8080/"
 
-INPUT_FOLDER = "/mnt/data1/xyj/dirization/audiocaption/audiocaps_test"
-OUTPUT_FILE = str(REPO_ROOT / "data" / "afchat" / "metadata" / "sis_caps_gemini_pure_3.jsonl")
+MIME_BY_SUFFIX = {
+    ".wav": "audio/wav",
+    ".mp3": "audio/mpeg",
+    ".flac": "audio/flac",
+    ".ogg": "audio/ogg",
+    ".m4a": "audio/mp4",
+}
 
-# API 配置
-API_URL = 'https://az.gptplus5.com/v1/chat/completions'
-API_KEY = 'sk-12xfP2hJSqWQgA8JkxHTFT8VwqAWtCYKjsfAdpkEKepfEZHP'
-# MODEL_NAME = "gemini-3-pro-preview"
-MODEL_NAME = "gemini-3-pro-preview"
-
-MAX_WORKERS = 20  # 保持较低并发，减少带宽拥堵
-MAX_RETRIES = 3  # 【新增】最大重试次数
-TEST_MODE = False  # 测试模式
-TEST_COUNT = 10  # 测试数量
-
-# 代理配置
-proxy = "http://x00957272:%40Xh200225@proxyau.huawei.com:8080/"
-os.environ['HTTP_PROXY'] = proxy
-os.environ['HTTPS_PROXY'] = proxy
-urllib3.disable_warnings()
-
-jsonl_lock = threading.Lock()
-
-# 兼容性处理
-try:
-    from local_api_logger import wrap_requests_call, print_recent_calls
-except ImportError:
-    def wrap_requests_call(**kwargs):
-        # 允许外部传入 timeout，默认 180s
-        timeout_val = kwargs.get('timeout', 1000)
-        return requests.post(
-            kwargs['url'],
-            headers=kwargs['headers'],
-            json=kwargs['payload'],
-            verify=False,
-            timeout=timeout_val
-        )
-
-
-    def print_recent_calls():
-        pass
-
-# Prompt
-SYSTEM_PROMPT = """你是一位专业的音频与情景分析专家 (Audio Scene Analyst)。
+LEGACY_SYSTEM_PROMPT = """你是一位专业的音频与情景分析专家 (Audio Scene Analyst)。
 请分析音频并返回严格的 JSON 对象（不要使用 Markdown，不要包含任何其他解释性文字）：
 
 1. "caption": (String) 简体中文。融合描述说话人、内容、环境音。
@@ -69,179 +47,308 @@ SYSTEM_PROMPT = """你是一位专业的音频与情景分析专家 (Audio Scene
 5. "scene_inference": (String) 简体中文。推断物理场景。
 """
 
+EMOTION_AWARE_SYSTEM_PROMPT = """你是一位专业的中文音频与情绪分析专家。
+请分析音频并只返回严格的 JSON 对象，不要使用 Markdown，不要输出额外解释。
 
-# ================= 工具函数 =================
+输出字段必须包含：
+1. "caption": 简体中文。描述说话人正在表达什么、情绪落点是什么、以及和环境声之间的关系。
+2. "audio_caption": 简体中文。只描述背景音、环境声、空间感、混响、底噪、人群、交通、室内外线索等，不要复述 transcript。
+3. "transcript": 保持原始说话语言。若音频是中文，请返回中文逐字稿；若无人声或无法可靠听清，输出"无"。
+4. "speech_characteristics": 简体中文。必须描述至少两类可听见的人声特征，例如情绪强度、语速、停顿、呼吸、笑意、哭腔、犹豫、压低嗓音、爆发感、互动张力。禁止字典格式。
+5. "scene_inference": 简体中文。基于音频推测物理场景；即使信息不足也不能留空，需要给出带不确定性的场景判断。
 
-def encode_audio(file_path):
-    with open(file_path, "rb") as f:
-        return base64.b64encode(f.read()).decode('utf-8')
+额外要求：
+- 优先写“可听见”的事实，不要只根据字面内容空泛概括情绪。
+- 如果给了上游 transcript / emotion / background 提示，只能作为弱参考，必须以音频本身为准。
+- 对情绪保持克制判断，多使用“可能、像是、听起来似乎、带有一点”等表达，避免绝对化。
+"""
+
+jsonl_lock = threading.Lock()
+urllib3.disable_warnings()
+
+try:
+    from local_api_logger import wrap_requests_call
+except ImportError:
+    def wrap_requests_call(model, url, headers, payload, user="default", verify=False, timeout=180):
+        return requests.post(url, headers=headers, json=payload, verify=verify, timeout=timeout)
 
 
-def extract_json_content(text):
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Generate AF-chat metadata captions from audio clips, with optional emotional-audio source hints."
+    )
+    parser.add_argument("--input-folder", default=DEFAULT_INPUT_FOLDER, help="Folder containing audio files.")
+    parser.add_argument("--output-file", default=DEFAULT_OUTPUT_FILE, help="Metadata JSONL output path.")
+    parser.add_argument("--source-manifest", default="", help="Optional clip-level JSONL manifest used as weak hints.")
+    parser.add_argument("--api-url", default=DEFAULT_API_URL, help="Chat completion API endpoint.")
+    parser.add_argument("--api-key", default=os.environ.get("AFCHAT_API_KEY", DEFAULT_API_KEY), help="API key.")
+    parser.add_argument("--model", default=DEFAULT_MODEL_NAME, help="Model name.")
+    parser.add_argument("--max-workers", type=int, default=20, help="Worker count.")
+    parser.add_argument("--max-retries", type=int, default=3, help="Maximum retries per file.")
+    parser.add_argument("--timeout-sec", type=int, default=180, help="Per-request timeout in seconds.")
+    parser.add_argument("--temperature", type=float, default=0.2, help="Sampling temperature.")
+    parser.add_argument("--limit", type=int, default=0, help="Optional limit for quick pilot runs.")
+    parser.add_argument(
+        "--prompt-mode",
+        choices=("legacy", "emotion-aware"),
+        default="emotion-aware",
+        help="Prompt variant used for caption generation.",
+    )
+    parser.add_argument(
+        "--backfill-from-manifest",
+        action="store_true",
+        help="Backfill transcript/emotion hints from the source manifest when the model leaves them weak or missing.",
+    )
+    parser.add_argument(
+        "--proxy",
+        default=os.environ.get("AFCHAT_HTTP_PROXY", DEFAULT_PROXY),
+        help="Optional HTTP(S) proxy. Empty string disables proxy injection.",
+    )
+    return parser.parse_args()
+
+
+def apply_proxy(proxy: str):
+    if proxy:
+        os.environ["HTTP_PROXY"] = proxy
+        os.environ["HTTPS_PROXY"] = proxy
+
+
+def encode_audio(file_path: Path):
+    with open(file_path, "rb") as handle:
+        return base64.b64encode(handle.read()).decode("utf-8")
+
+
+def extract_json_content(text: str):
     text = text.strip()
     try:
         return json.loads(text)
-    except:
+    except Exception:
         pass
     match = re.search(r"```json\s*(\{.*?\})\s*```", text, re.DOTALL)
     if match:
         try:
             return json.loads(match.group(1))
-        except:
+        except Exception:
             pass
-    start, end = text.find('{'), text.rfind('}')
+    start, end = text.find("{"), text.rfind("}")
     if start != -1 and end != -1:
         try:
-            return json.loads(text[start:end + 1])
-        except:
+            return json.loads(text[start : end + 1])
+        except Exception:
             pass
-    raise Exception("未找到有效的 JSON 对象")
+    raise ValueError("未找到有效的 JSON 对象")
 
 
-def load_processed_files():
+def load_processed_files(output_file: Path):
     processed = set()
-    if os.path.exists(OUTPUT_FILE):
-        with open(OUTPUT_FILE, 'r', encoding='utf-8') as f:
-            for line in f:
+    if output_file.exists():
+        with open(output_file, "r", encoding="utf-8") as handle:
+            for line in handle:
                 try:
                     data = json.loads(line)
-                    if data.get("status") == "success":
-                        processed.add(data.get("filename"))
-                except:
+                except json.JSONDecodeError:
                     continue
+                if data.get("status") == "success":
+                    processed.add(data.get("filename"))
     return processed
 
 
-# ================= 业务逻辑 (含重试) =================
+def load_source_manifest(manifest_path: str):
+    if not manifest_path:
+        return {}
 
-def process_single_file(full_file_path, root_folder_path):
-    relative_path = os.path.relpath(full_file_path, root_folder_path)
+    path = Path(manifest_path)
+    if not path.exists():
+        raise FileNotFoundError(f"Source manifest not found: {manifest_path}")
 
-    # 1. 准备数据 (只做一次)
+    manifest_map = {}
+    with open(path, "r", encoding="utf-8") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line:
+                continue
+            entry = json.loads(line)
+            keys = [
+                safe_string(entry.get("relative_path")),
+                safe_string(entry.get("filename")),
+                Path(safe_string(entry.get("audio_path"))).name if safe_string(entry.get("audio_path")) else "",
+            ]
+            for key in keys:
+                if key and key not in manifest_map:
+                    manifest_map[key] = entry
+    return manifest_map
+
+
+def get_source_hint(relative_path: str, full_file_path: Path, manifest_map):
+    lookup_keys = [relative_path, Path(relative_path).as_posix(), full_file_path.name]
+    for key in lookup_keys:
+        if key in manifest_map:
+            return manifest_map[key]
+    return {}
+
+
+def get_system_prompt(prompt_mode: str):
+    return EMOTION_AWARE_SYSTEM_PROMPT if prompt_mode == "emotion-aware" else LEGACY_SYSTEM_PROMPT
+
+
+def build_user_text(source_hint):
+    prompt_lines = ["请分析这段音频，并严格返回 JSON 对象。"]
+    if source_hint:
+        hint_fields = []
+        hint_mapping = [
+            ("source_name", "来源"),
+            ("transcript", "上游 transcript"),
+            ("emotion_label", "上游情绪标签"),
+            ("affect_profile", "上游情绪轮廓"),
+            ("background_hint", "上游背景提示"),
+            ("language", "语言提示"),
+        ]
+        for field, label in hint_mapping:
+            value = safe_string(source_hint.get(field))
+            if value:
+                hint_fields.append(f"- {label}: {value}")
+        if hint_fields:
+            prompt_lines.append("以下是上游来源提供的弱提示，只能作为参考，必须以音频本身为准：")
+            prompt_lines.extend(hint_fields)
+    return "\n".join(prompt_lines)
+
+
+def build_payload(file_path: Path, args, source_hint):
+    base64_audio = encode_audio(file_path)
+    mime_type = MIME_BY_SUFFIX.get(file_path.suffix.lower(), "audio/wav")
+    audio_data_uri = f"data:{mime_type};base64,{base64_audio}"
+
+    return {
+        "model": args.model,
+        "messages": [
+            {"role": "system", "content": get_system_prompt(args.prompt_mode)},
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": build_user_text(source_hint)},
+                    {"type": "image_url", "image_url": {"url": audio_data_uri}},
+                ],
+            },
+        ],
+        "temperature": args.temperature,
+        "max_tokens": 2048,
+    }
+
+
+def parse_response_json(response):
+    if isinstance(response, dict):
+        return response
+    if hasattr(response, "json"):
+        return response.json()
+    return json.loads(response.text)
+
+
+def process_single_file(full_file_path: Path, input_root: Path, output_file: Path, args, manifest_map):
+    relative_path = os.path.relpath(full_file_path, input_root)
+    source_hint = get_source_hint(relative_path, full_file_path, manifest_map)
+
     try:
-        base64_audio = encode_audio(full_file_path)
-        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {API_KEY}"}
-        audio_data_uri = f"data:audio/wav;base64,{base64_audio}"
+        headers = {"Content-Type": "application/json", "Authorization": f"Bearer {args.api_key}"}
+        payload = build_payload(full_file_path, args=args, source_hint=source_hint)
+    except Exception as exc:
+        return f"❌ 文件读取错误: {exc}"
 
-        payload = {
-            "model": MODEL_NAME,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": [
-                    {"type": "text", "text": "请分析这段音频。"},
-                    {"type": "image_url", "image_url": {"url": audio_data_uri}}
-                ]}
-            ],
-            "temperature": 0.2,
-            "max_tokens": 2048
-        }
-    except Exception as e:
-        return f"❌ 文件读取错误: {str(e)}"
-
-    # 2. 重试循环
     last_error = None
-
-    for attempt in range(MAX_RETRIES):
+    for attempt in range(args.max_retries):
         try:
-            # 调用 API，设置 180s 超时
             response = wrap_requests_call(
-                model=MODEL_NAME, url=API_URL, headers=headers,
-                payload=payload, user="sis_caps_gemini_retry", verify=False,
-                timeout=180  # 【关键】增加单次等待时间
+                model=args.model,
+                url=args.api_url,
+                headers=headers,
+                payload=payload,
+                user="afchat_caption_generation",
+                verify=False,
+                timeout=args.timeout_sec,
+            )
+            response_json = parse_response_json(response)
+            if "error" in response_json:
+                raise RuntimeError(f"API Error: {response_json['error']}")
+
+            raw_content = response_json["choices"][0]["message"]["content"]
+            meta_data = extract_json_content(raw_content)
+            normalized_meta = normalize_meta_data(
+                meta_data,
+                source_hint=source_hint,
+                backfill_from_source=args.backfill_from_manifest,
             )
 
-            # 解析 HTTP 响应
-            if isinstance(response, dict):
-                res_json = response
-            elif hasattr(response, 'json'):
-                try:
-                    res_json = response.json()
-                except:
-                    raise Exception(f"HTTP 响应非 JSON: {response.text[:100]}")
-            else:
-                res_json = json.loads(response.text)
-
-            if "error" in res_json:
-                raise Exception(f"API Error: {res_json['error']}")
-
-            # 提取 JSON
-            raw_content = res_json['choices'][0]['message']['content']
-            try:
-                meta_data = extract_json_content(raw_content)
-            except:
-                print(f"⚠️ [{relative_path}] 解析失败，原始返回: {raw_content[:50]}...")
-                raise Exception("JSON 解析失败")
-
-            # 成功！写入文件
             final_record = {
-                "filename": relative_path,
+                "filename": Path(relative_path).as_posix(),
                 "status": "success",
-                "meta_data": meta_data,
-                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S")
+                "meta_data": normalized_meta,
+                "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
             }
-
             with jsonl_lock:
-                with open(OUTPUT_FILE, mode='a', encoding='utf-8') as f:
-                    f.write(json.dumps(final_record, ensure_ascii=False) + "\n")
-
-            # 返回成功信息，结束循环
-            return f"✅ {meta_data.get('scene_inference', 'OK')[:15]}..."
-
-        except Exception as e:
-            last_error = e
-            err_msg = str(e)
-
-            # 判断是否是最后一次尝试
-            if attempt < MAX_RETRIES - 1:
-                # 打印警告并等待
-                wait_time = 5 * (attempt + 1)  # 第一次等5s，第二次等10s
-                print(f"⚠️ [{relative_path}] 第 {attempt + 1} 次失败 ({err_msg}...) -> {wait_time}秒后重试")
+                with open(output_file, "a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(final_record, ensure_ascii=False) + "\n")
+            return f"✅ {normalized_meta.get('scene_inference', 'OK')[:18]}..."
+        except Exception as exc:
+            last_error = exc
+            if attempt < args.max_retries - 1:
+                wait_time = 5 * (attempt + 1)
+                print(f"⚠️ [{relative_path}] 第 {attempt + 1} 次失败 ({exc}) -> {wait_time}秒后重试")
                 time.sleep(wait_time)
-            else:
-                # 最后一次也失败了，不再重试
-                pass
 
-    # 3. 彻底失败处理
-    error_msg_str = str(last_error)
-    if "Read timed out" in error_msg_str:
-        error_msg_str = "最终超时 (180s x 3)"
+    error_msg = str(last_error) if last_error else "unknown_error"
+    if "Read timed out" in error_msg:
+        error_msg = f"最终超时 ({args.timeout_sec}s x {args.max_retries})"
 
-    err_rec = {"filename": relative_path, "status": "error", "error_msg": error_msg_str}
+    error_record = {
+        "filename": Path(relative_path).as_posix(),
+        "status": "error",
+        "error_msg": error_msg,
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+    }
     with jsonl_lock:
-        with open(OUTPUT_FILE, mode='a', encoding='utf-8') as f:
-            f.write(json.dumps(err_rec, ensure_ascii=False) + "\n")
+        with open(output_file, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(error_record, ensure_ascii=False) + "\n")
+    return f"❌ 彻底失败: {error_msg}"
 
-    return f"❌ 彻底失败: {error_msg_str}"
 
+def collect_tasks(input_root: Path, processed):
+    tasks = []
+    for root, _, files in os.walk(input_root):
+        for file_name in files:
+            if file_name.lower().endswith((".wav", ".mp3", ".flac", ".ogg", ".m4a")):
+                full_path = Path(root) / file_name
+                relative_path = Path(os.path.relpath(full_path, input_root)).as_posix()
+                if relative_path not in processed:
+                    tasks.append(full_path)
+    return sorted(tasks)
 
-# ================= 主程序 =================
 
 def main():
-    if not os.path.exists(os.path.dirname(OUTPUT_FILE)): os.makedirs(os.path.dirname(OUTPUT_FILE))
+    args = parse_args()
+    apply_proxy(args.proxy)
 
-    processed = load_processed_files()
-    tasks = []
+    input_root = Path(args.input_folder)
+    output_file = Path(args.output_file)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
 
-    print("正在直接扫描音频文件...")
-    for root, _, files in os.walk(INPUT_FOLDER):
-        for file in files:
-            if file.lower().endswith(('.wav', '.mp3', '.flac')):
-                rel = os.path.relpath(os.path.join(root, file), INPUT_FOLDER)
-                if rel not in processed:
-                    tasks.append(os.path.join(root, file))
+    processed = load_processed_files(output_file)
+    manifest_map = load_source_manifest(args.source_manifest)
+    tasks = collect_tasks(input_root, processed)
+    if args.limit > 0:
+        tasks = tasks[: args.limit]
 
-    if TEST_MODE:
-        print(f"⚠️ 测试模式: 仅运行前 {TEST_COUNT} 条")
-        tasks = tasks[:TEST_COUNT]
+    print(f"=== Caption 任务启动: {len(tasks)} 条 | 模型: {args.model} ===")
+    print(
+        f"配置: 线程={args.max_workers} | 超时={args.timeout_sec}s | 重试={args.max_retries}次 | "
+        f"Prompt={args.prompt_mode}"
+    )
 
-    print(f"=== Gemini 任务启动: {len(tasks)} 条 | 模型: {MODEL_NAME} ===")
-    print(f"配置: 线程={MAX_WORKERS} | 超时=180s | 重试={MAX_RETRIES}次")
-
-    with ThreadPoolExecutor(max_workers=MAX_WORKERS) as executor:
-        futures = {executor.submit(process_single_file, p, INPUT_FOLDER): p for p in tasks}
-        for i, future in enumerate(as_completed(futures)):
-            fname = os.path.basename(futures[future])
-            print(f"[{i + 1}/{len(tasks)}] {fname} -> {future.result()}")
+    with ThreadPoolExecutor(max_workers=args.max_workers) as executor:
+        futures = {
+            executor.submit(process_single_file, task, input_root, output_file, args, manifest_map): task
+            for task in tasks
+        }
+        for index, future in enumerate(as_completed(futures), start=1):
+            print(f"[{index}/{len(tasks)}] {futures[future].name} -> {future.result()}")
 
 
 if __name__ == "__main__":
