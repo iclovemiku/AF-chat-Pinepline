@@ -139,11 +139,11 @@ def iter_m3ed_rows(m3ed_root: Path):
             "emotion_primary": None,
             "emotion_source": "C",
             "transcript": "",
-            "scene_bucket": "S2",
+            "scene_bucket": "S10",
             "speech_only": True,
             "has_speech": True,
             "music_dominant": False,
-            "background_hint": "影视剧对白切片；情绪标签需对齐官方标注表。",
+            "background_hint": "影视剧对白切片（对齐计划 S10）；情绪标签需对齐官方标注表。",
         }
 
 

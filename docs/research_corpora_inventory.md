@@ -1,55 +1,66 @@
 # 研究语料清单（Research Corpora Inventory）
 
-本文档汇总仓库内 **研究向音频语料** 的注册情况：其中 **§1 主表**为当前已接入统一管线（`research_corpora_five_manifest.jsonl`）的**五套全量**统计；**§4** 起可陆续增加 **尚未进该 manifest** 的补充语料（如 OSF 镜像），便于后续查阅新增数据时**只需改本文件**，而不必再改文件名。
+本文档汇总仓库内 **研究向音频语料** 的注册情况：其中 **§2 主表**为当前已接入统一管线（`research_corpora_five_manifest.jsonl`）的**五套全量**统计；**§5** 起可陆续增加 **尚未进该 manifest** 的补充语料（如 OSF 镜像），便于后续查阅新增数据时**只需改本文件**，而不必再改文件名。
 
 - **统计口径**：主表切片数与时长来自 `data/afchat/metadata/research_corpora_duration_stats.json`（由 `convert_corpus_to_wav_and_duration.py` 对 `research_corpora_wav_duration.jsonl` 聚合）。
 - **字段口径**：主表各行由 `scripts/afchat/dataset/build_research_corpora_five_manifest.py` 写入；`emotion_source` 含义见 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md)（A/B/C 分级）。
 
-**更新时间**：主表数字 — 2026-04-10（与当前 `research_corpora_duration_stats.json` 一致；若重跑 WAV 统计请同步更新）；**MCAE-SPPS 快照** — 2026-04-16。
+**更新时间**：主表数字 — 2026-04-10（与当前 `research_corpora_duration_stats.json` 一致；若重跑 WAV 统计请同步更新）；**MCAE-SPPS 快照** — 2026-04-16；**场景与计划对齐** — 2026-04-16：`M3ED` 在 manifest 与 `build_research_corpora_five_manifest.py` 中均为 **`S10`**，与 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) §2 一致。
 
 ### 扩展新语料时
 
-- **已接入 `research_corpora_five_manifest.jsonl`**：在 **§1 主表**增行，并更新合计；按需补充 §2–§3 与 §4 对应小节。  
-- **仅本地镜像 / 未进五语料 manifest**：在 **§4** 增加 `### 语料名` 子节（可参考 MCAE-SPPS），**勿计入** §1 合计。  
-- 机读路径仍以 **§5** 为准；若新增独立 manifest，在 §5 表中加一行。
+- **已接入 `research_corpora_five_manifest.jsonl`**：在 **§2 主表**增行，并更新合计；按需补充 §3–§4 与 §5 对应小节。  
+- **仅本地镜像 / 未进五语料 manifest**：在 **§5** 增加 `### 语料名` 子节（可参考 MCAE-SPPS），**勿计入** §2 合计。  
+- 机读路径仍以 **§6** 为准；若新增独立 manifest，在 §6 表中加一行。
 
 ---
 
-## 1. 总览（当前五套统一管线全量）
+## 1. 文档与场景编码的相依关系（查阅顺序）
 
-场景编码 **`S1–S10`** 的**正式定义**（含 S2 / S4 / S10 的区分）以 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2** 为准。下表 **`scene_bucket`** 列为 **`research_corpora_five_manifest.jsonl` 中当前写入值**；**「与计划语义」**列为对照计划条文后的说明（**不等于**要改代码，仅避免把桶号与内容类型读错）。
+`S1–S10` 的**定义**只存在于 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2**；本清单与构建脚本均**引用**该定义，不在此另起一套语义。
 
-| 语料 ID | 数据类型（简述） | manifest `scene_bucket` | 与计划语义（对照 sourcing plan §2） | 情绪标签 | `emotion_source` | 切片数 | 总时长 (h) | 均值时长 (s) |
-|---------|------------------|---------------------------|--------------------------------------|----------|------------------|--------|------------|--------------|
-| **ESD** | 中文录音室情感句（句级类目） | **S1** | 对应 **S1 室内安静私密**（棚录近讲） | 有（文件夹类目） | A | 35,000 | ~29.07 | ~2.99 |
-| **M3ED** | 影视剧对白音频切片 | **S2** | **内容**为剧集对白，计划语义更接近 **S10 电视剧/网剧对白**；manifest 现为 **S2（室内轻度生活声：远处电视、走动、厨房等）**，与内容**不一致**，属历史占位，后续复核可讨论改为 S10 | manifest 中为空，**需对齐官方标注** | C | 24,455 | ~9.83 | ~1.45 |
-| **EmotionTalk** | 对话棚录 WAV + 侧车 JSON | **S1** | 对应 **S1 室内安静私密** | 有（JSON `emotion_result` 等） | A | 19,250 | ~23.60 | ~4.41 |
-| **CH-SIMS-v2** | 多模态短视频片段（MP4，转 WAV 用于声学） | **S4** | 计划 **S4** 为 **办公室 / 工位**（键盘、空调、模糊同事声）。CH-SIMS 为**室内为主的短视频/节目/对谈**，声学场景多样，manifest 用 **S4** 作**粗粒度室内场景归类**，**不等于**每条都是工位录音 | 有（离散 `annotation` + 回归 `label` / TAV） | A | 5,123 | ~5.04 | ~3.54 |
-| **CSEMOTIONS** | Hub parquet 解码导出的棚录 WAV | **S1** | 对应 **S1 室内安静私密**（棚录情绪句） | 有（文件名/说话人路径推断类目） | A | 4,160 | ~10.20 | ~8.83 |
+| 顺序 | 文档 / 产物 | 作用 |
+|------|-------------|------|
+| 1 | [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2** | 定义 `S1–S10` 的场景类型与占比（拓源基线）。 |
+| 2 | **本文** §2–§3 | 五套研究语料与 `scene_bucket` 的对应表；[`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) §2 末尾亦指向本文。 |
+| 3 | `scripts/afchat/dataset/build_research_corpora_five_manifest.py` | 生成 `research_corpora_five_manifest.jsonl` 时写入的 `scene_bucket`（须与 §2 一致）。 |
+| 4 | `data/afchat/metadata/research_corpora_wav_duration.jsonl` | 在 manifest 上增加 `duration_sec`；`scene_bucket` 与 manifest 同源。 |
+
+---
+
+## 2. 总览（当前五套统一管线全量）
+
+| 语料 ID | 数据类型（简述） | manifest `scene_bucket` | 与 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2** 的对应 | 情绪标签 | `emotion_source` | 切片数 | 总时长 (h) | 均值时长 (s) |
+|---------|------------------|---------------------------|----------------------------------------------------------------------------------------|----------|------------------|--------|------------|--------------|
+| **ESD** | 中文录音室情感句（句级类目） | **S1** | **S1 室内安静私密** | 有（文件夹类目） | A | 35,000 | ~29.07 | ~2.99 |
+| **M3ED** | 影视剧对白音频切片 | **S10** | **S10 电视剧 / 网剧对白场景** | manifest 中为空，**需对齐官方标注** | C | 24,455 | ~9.83 | ~1.45 |
+| **EmotionTalk** | 对话棚录 WAV + 侧车 JSON | **S1** | **S1 室内安静私密** | 有（JSON `emotion_result` 等） | A | 19,250 | ~23.60 | ~4.41 |
+| **CH-SIMS-v2** | 多模态短视频片段（MP4，转 WAV 用于声学） | **S4** | 计划 **S4** 为 **办公室 / 工位**；本数据集为室内短视频/节目/对谈等**混合场景**，manifest 用 **S4** 作**粗归类**，**不**表示每条均为工位声学 | 有（离散 `annotation` + 回归 `label` / TAV） | A | 5,123 | ~5.04 | ~3.54 |
+| **CSEMOTIONS** | Hub parquet 解码导出的棚录 WAV | **S1** | **S1 室内安静私密**（棚录情绪句） | 有（文件名/说话人路径推断类目） | A | 4,160 | ~10.20 | ~8.83 |
 | **合计** | — | — | — | — | — | **87,988** | **~77.75** | — |
 
 ---
 
-## 2. 场景桶速查（计划原文 + 本清单占用情况）
+## 3. 场景桶速查（计划原文 + 本清单占用）
 
-下列「场景类型」摘自 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2**，便于与上表对照：
+下列「场景类型」摘自 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2**：
 
-| 编码 | 场景类型（计划） | 本五套语料是否占用 |
-|------|------------------|---------------------|
-| **S1** | 室内安静私密 | ✓ ESD、EmotionTalk、CSEMOTIONS |
-| **S2** | 室内轻度生活声（远处电视、走动、厨房等） | manifest 上 **M3ED 当前标为 S2**，语义上更宜与 **S10** 对齐（见上表） |
+| 编码 | 场景类型（计划） | 本五套语料 |
+|------|------------------|------------|
+| **S1** | 室内安静私密 | ESD、EmotionTalk、CSEMOTIONS |
+| **S2** | 室内轻度生活声（远处电视、走动、厨房等） | 主表五套**未**单独占用 |
 | **S3** | 通勤 / 车内 | — |
-| **S4** | **办公室 / 工位** | ✓ CH-SIMS-v2（**粗归类**；见上表） |
+| **S4** | 办公室 / 工位 | CH-SIMS-v2（粗归类，见 §2 表） |
 | **S5** | 咖啡厅 / 半开放室内 | — |
 | **S6** | 户外步行 / 街道 | — |
 | **S7** | 公共交通 / 强嘈杂 | — |
 | **S8** | 播客 / 长对话访谈感（授权） | — |
 | **S9** | 双人 / 多人对话片段 | — |
-| **S10** | **电视剧 / 网剧对白场景** | **内容层面**与 **M3ED** 最一致；manifest 仍以 **S2** 写入 |
+| **S10** | 电视剧 / 网剧对白场景 | **M3ED** |
 
 ---
 
-## 3. 情绪标签说明（是否「待补」）
+## 4. 情绪标签说明（是否「待补」）
 
 | 语料 | 标签情况 | 备注 |
 |------|----------|------|
@@ -61,7 +72,7 @@
 
 ---
 
-## 4. 各语料补充信息
+## 5. 各语料补充信息
 
 ### ESD（Emotion Speech Dataset）
 
@@ -71,6 +82,7 @@
 ### M3ED
 
 - **许可**：`research_ACL2022_check_github`。
+- **`scene_bucket`**：**`S10`**（与 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md) **§2**「电视剧 / 网剧对白场景」一致）。
 - **声学**：`modality_speech/*.wav`；统计中最短时长为 0 s，建议后续 QC 剔除或修复异常文件。
 
 ### EmotionTalk（BAAI/Emotiontalk）
@@ -104,7 +116,7 @@
 
 ---
 
-## 5. 机读文件索引
+## 6. 机读文件索引
 
 | 用途 | 路径 |
 |------|------|
@@ -116,6 +128,6 @@
 
 ---
 
-## 6. 与「共情拓源 Wave1」清单的区别
+## 7. 与「共情拓源 Wave1」清单的区别
 
-`data/afchat/metadata/empathetic_sourcing_manifest.jsonl` 是另一条 **按配额抽样** 的共情拓源产物，**不是**主表五语料的全量；**§1 主表**仅覆盖五条研究语料全量注册与统计。**§4** 中的 MCAE-SPPS 为 OSF 补充语料说明，**未计入**主表切片数与时长。
+`data/afchat/metadata/empathetic_sourcing_manifest.jsonl` 是另一条 **按配额抽样** 的共情拓源产物，**不是**主表五语料的全量；**§2 主表**仅覆盖五条研究语料全量注册与统计。**§5** 中的 MCAE-SPPS 为 OSF 补充语料说明，**未计入**主表切片数与时长。

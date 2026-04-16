@@ -32,6 +32,8 @@
 
 **说明**：`S7` 刻意压低；强噪样本须仍有明确情绪标签或质检通过的 caption，避免「只有噪声没有情绪」。**`S10` 须使用有授权或合规来源的影视对白片段**；若配乐过强压过人声，应在预过滤或质检中剔除或降权。**`S10` 与 `S8` 的区分**：S8 偏长镜头、少剪辑的口语节奏；S10 偏戏剧化表达与后期声床，拓源时建议在 manifest 标注 `scene_bucket=S10` 与 `source_type=drama_tv` 便于审计。
 
+**与本文档的相依**：各**研究语料**数据集在 `research_corpora_five_manifest.jsonl` 中的 `scene_bucket` 取值与上表对齐关系，见 [`docs/research_corpora_inventory.md`](research_corpora_inventory.md) **§1–§3**（§1 为文档相依说明，§2 主表，§3 速查；该清单**不**重复定义 `S*`，仅引用本节）。
+
 ---
 
 ## 3. 情绪维度 `E1–E8`（在「已带情绪」样本内目标占比，合计 100%）
