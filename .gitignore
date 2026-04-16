@@ -1,0 +1,39 @@
+__pycache__/
+*.py[cod]
+
+api_logs/
+
+# Local env / caches (never commit)
+.venv/
+.cache/
+**/.DS_Store
+
+data/afchat/eval_outputs/*
+!data/afchat/eval_outputs/.gitkeep
+
+data/afchat/selected_test_audios/*
+!data/afchat/selected_test_audios/.gitkeep
+
+# Generated pipeline run logs (regenerate on demand)
+data/afchat/metadata/*.log
+data/afchat/raw_sources/hub_datasets/*.log
+
+data/blog_generation/*
+!data/blog_generation/.gitkeep
+
+data/dialogue_generation/segment_text_round/*
+!data/dialogue_generation/segment_text_round/.gitkeep
+
+data/misc/*
+!data/misc/.gitkeep
+
+# --- Large local audio / extracted corpora (keep out of Git; use metadata + scripts to reproduce) ---
+data/afchat/raw_sources/research_corpora/
+data/afchat/raw_sources/research_corpora_wav_export/
+data/afchat/raw_sources/hub_datasets/
+data/afchat/raw_sources/empathetic_sourcing_wave1/
+data/CH-SIMS v2/
+
+# Single files over GitHub ~100MB hard limit (use Git LFS, object storage, or keep local only)
+data/afchat/metadata/high_quality_groups.json
+data/afchat/datasets/af_chat_dataset_option5.jsonl
