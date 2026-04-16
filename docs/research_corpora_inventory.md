@@ -1,15 +1,21 @@
-# 五大研究语料拓源整理（Research Corpora Five）
+# 研究语料清单（Research Corpora Inventory）
 
-本文档汇总仓库内 **五条统一管线**（`research_corpora_five_manifest.jsonl`）的数据类型、场景桶、情绪标签可用性与时长统计，便于后续抽样、caption 与合规审计时快速查阅。
+本文档汇总仓库内 **研究向音频语料** 的注册情况：其中 **§1 主表**为当前已接入统一管线（`research_corpora_five_manifest.jsonl`）的**五套全量**统计；**§4** 起可陆续增加 **尚未进该 manifest** 的补充语料（如 OSF 镜像），便于后续查阅新增数据时**只需改本文件**，而不必再改文件名。
 
-- **统计口径**：切片数与时长来自 `data/afchat/metadata/research_corpora_duration_stats.json`（由 `convert_corpus_to_wav_and_duration.py` 对 `research_corpora_wav_duration.jsonl` 聚合）。
-- **字段口径**：各行字段由 `scripts/afchat/dataset/build_research_corpora_five_manifest.py` 写入；`emotion_source` 含义见 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md)（A/B/C 分级）。
+- **统计口径**：主表切片数与时长来自 `data/afchat/metadata/research_corpora_duration_stats.json`（由 `convert_corpus_to_wav_and_duration.py` 对 `research_corpora_wav_duration.jsonl` 聚合）。
+- **字段口径**：主表各行由 `scripts/afchat/dataset/build_research_corpora_five_manifest.py` 写入；`emotion_source` 含义见 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md)（A/B/C 分级）。
 
-**更新时间**：2026-04-10（与当前统计文件一致；若重跑 WAV 统计请同步更新本表中的数字）。
+**更新时间**：主表数字 — 2026-04-10（与当前 `research_corpora_duration_stats.json` 一致；若重跑 WAV 统计请同步更新）；**MCAE-SPPS 快照** — 2026-04-16。
+
+### 扩展新语料时
+
+- **已接入 `research_corpora_five_manifest.jsonl`**：在 **§1 主表**增行，并更新合计；按需补充 §2–§3 与 §4 对应小节。  
+- **仅本地镜像 / 未进五语料 manifest**：在 **§4** 增加 `### 语料名` 子节（可参考 MCAE-SPPS），**勿计入** §1 合计。  
+- 机读路径仍以 **§5** 为准；若新增独立 manifest，在 §5 表中加一行。
 
 ---
 
-## 1. 总览
+## 1. 总览（当前五套统一管线全量）
 
 | 语料 ID | 数据类型（简述） | `scene_bucket` | 情绪标签 | `emotion_source` | 切片数 | 总时长 (h) | 均值时长 (s) |
 |---------|------------------|----------------|----------|------------------|--------|------------|--------------|
@@ -24,7 +30,7 @@
 
 ## 2. 场景桶（与本批语料的对应）
 
-计划中的 `S1–S10` 定义见 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md)。本五套语料实际只用到其中三档：
+计划中的 `S1–S10` 定义见 [`empathetic_voice_sourcing_plan.md`](empathetic_voice_sourcing_plan.md)。主表五套语料实际只用到其中三档：
 
 | 桶 | 含义（摘要） | 本批语料 |
 |----|--------------|----------|
@@ -73,6 +79,20 @@
 - **许可**：`Apache-2.0`。
 - **来源**：本地 Hub parquet 解码写入 `research_corpora/csemotions_wav_export/`。
 
+### MCAE-SPPS（补充；未纳入五语料 manifest）
+
+**MCAE-SPPS**（Multimodal Chinese Affective and Emotional Speech with Phoneme-level Prosody and Semantic labels）为 OSF 公开研究语料，与主表五套**分开存放**；待后续决定场景桶、`emotion_source` 与 manifest 字段后再纳入统一管线。
+
+| 项 | 说明 |
+|----|------|
+| **公开页** | [https://osf.io/9jyzc/](https://osf.io/9jyzc/) |
+| **DOI** | `10.17605/OSF.IO/9JYZC` |
+| **本地目录** | `data/afchat/raw_sources/mcae_spps/`（递归镜像 OSF `osfstorage` 结构） |
+| **续传下载** | `scripts/afchat/dataset/download_mcae_spps_osf.py`；已存在且与 OSF 元数据**字节大小一致**的文件会跳过；终端出现 `DONE {...}` 表示本轮递归结束。 |
+| **标签与场景（暂定）** | 情绪子文件夹名（如 `Fear`、`Happiness`）可作弱先验；正式进 manifest 前建议按论文/Readme 对齐类目与 **`emotion_source`**。 |
+
+**本地快照（2026-04-16）**：约 **130 MB**，约 **1182** 个文件；顶层可见 **`Fear/`**、**`Happiness/`** 与 **`Files description_sentence corpus.txt`**。OSF 上通常另有其它情绪目录及 zip，**是否已全盘到齐以脚本的 `DONE` 行为准**；中断后可重复执行同一命令续传。
+
 ---
 
 ## 5. 机读文件索引
@@ -89,4 +109,4 @@
 
 ## 6. 与「共情拓源 Wave1」清单的区别
 
-`data/afchat/metadata/empathetic_sourcing_manifest.jsonl` 是另一条 **按配额抽样** 的共情拓源产物，**不是**上表五语料的全量；本表仅覆盖五条研究语料全量注册与统计。
+`data/afchat/metadata/empathetic_sourcing_manifest.jsonl` 是另一条 **按配额抽样** 的共情拓源产物，**不是**主表五语料的全量；**§1 主表**仅覆盖五条研究语料全量注册与统计。**§4** 中的 MCAE-SPPS 为 OSF 补充语料说明，**未计入**主表切片数与时长。

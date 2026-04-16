@@ -427,7 +427,7 @@ def main():
         if meta.get("status") == "deprecated_hf_proxy" or not meta.get("hf_dataset"):
             shortfalls[scene_key] = {
                 "target": need,
-                "skipped": "routing_has_no_hf_dataset; use Wave2 authorized sources (docs/wave2_realscene_sourcing_research.md)",
+                "skipped": "routing_has_no_hf_dataset; use Wave2 authorized sources (docs/chinese_emotional_audio_expansion.md Wave2 section)",
             }
             flush_progress(f"skip {scene_key} wave2")
             continue

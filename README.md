@@ -21,6 +21,11 @@ This repository is a script-based workspace for AF-chat style audio dialogue dat
 │       ├── output_dialogues/ # generated dialogue txt files
 │       └── source_jsonl/     # source JSONL files for dialogue export
 ├── docs/
+│   ├── README.md                         # index of docs/
+│   ├── research_corpora_inventory.md
+│   ├── empathetic_voice_sourcing_plan.md
+│   ├── chinese_emotional_audio_expansion.md
+│   ├── wavpub_internal_test_quickstart.md
 │   └── local_api_logger_quickstart.md
 ├── scripts/
 │   ├── afchat/
@@ -47,7 +52,7 @@ This repository is a script-based workspace for AF-chat style audio dialogue dat
 
 This repo is intended to hold **code, docs, and metadata** (manifests, stats JSON, smaller JSONL). **Raw and derived audio** (`data/afchat/raw_sources/…`, CH-SIMS staging, ffmpeg WAV export trees) are **gitignored** so pushes stay small and GitHub limits are respected.
 
-- Regenerate local audio from official dataset downloads plus `scripts/afchat/dataset/` (see `docs/research_corpora_five_inventory.md`).
+- Regenerate local audio from official dataset downloads plus `scripts/afchat/dataset/` (see `docs/research_corpora_inventory.md`).
 - A few **very large** JSON/JSONL files are ignored (see `.gitignore`); to share them, use **Git LFS** (`git lfs install` then `git lfs track '<path>'`) or **object storage / netdisk**, not plain Git.
 
 ## Notes
@@ -55,6 +60,6 @@ This repo is intended to hold **code, docs, and metadata** (manifests, stats JSO
 - Most scripts are still standalone entry points meant to be run with `python <script>.py`.
 - Several scripts depend on external audio/model paths under `/mnt/...`; those environment-specific paths were left as-is unless they referenced repo directories that were reorganized here.
 - `local_api_logger` now lives at `scripts/afchat/api/local_api_logger/`. See `docs/local_api_logger_quickstart.md`.
-- For Chinese emotional-audio expansion, see `docs/chinese_emotional_audio_expansion.md`, the sourcing plan `docs/empathetic_voice_sourcing_plan.md`, Wave2 real-scene research `docs/wave2_realscene_sourcing_research.md`, and scripts under `scripts/afchat/dataset/` (primary S1 pull: `run_empathetic_sourcing_3000.sh`; optional multiscene tooling: `run_multiscene_sourcing_3000.sh`, `requirements-sourcing.txt`).
+- Doc index: `docs/README.md`. For Chinese emotional-audio expansion (includes **Wave2** real-scene sourcing), see `docs/chinese_emotional_audio_expansion.md`, the sourcing plan `docs/empathetic_voice_sourcing_plan.md`, and scripts under `scripts/afchat/dataset/` (primary S1 pull: `run_empathetic_sourcing_3000.sh`; optional multiscene tooling: `run_multiscene_sourcing_3000.sh`, `requirements-sourcing.txt`).
 - For `dataset.wav.pub` internal-test onboarding, see `docs/wavpub_internal_test_quickstart.md`.
 - For Hugging Face replacement sources (`CSEMOTIONS` / `EmotionTalk` metadata-only), use `scripts/afchat/dataset/build_hf_emotional_replacement_manifest.py`.
